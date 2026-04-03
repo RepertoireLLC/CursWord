@@ -34,6 +34,20 @@ export const FileTree: React.FC<FileTreeProps> = ({
   onCreateDirectory,
   onRefresh
 }) => {
+  const flattenPaths = (entries: FileSystemEntry[]): string[] =>
+    entries.flatMap((entry) =>
+      entry.type === 'directory' && entry.children
+        ? [entry.path, ...flattenPaths(entry.children)]
+        : [entry.path]
+    );
+
+  const flattenDirectories = (entries: FileSystemEntry[]): string[] =>
+    entries.flatMap((entry) =>
+      entry.type === 'directory'
+        ? [entry.path, ...(entry.children ? flattenDirectories(entry.children) : [])]
+        : []
+    );
+
   const getFileCategory = (filename: string): string => {
     const ext = filename.split('.').pop()?.toLowerCase() || '';
     if (['html', 'htm'].includes(ext)) return 'Web';
@@ -70,6 +84,8 @@ export const FileTree: React.FC<FileTreeProps> = ({
 
   const [expandedDirs, setExpandedDirs] = useState<Set<string>>(new Set());
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [showHiddenFiles, setShowHiddenFiles] = useState(false);
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; path: string; type: 'file' | 'directory' } | null>(null);
 
   // Use workspace files if available, otherwise fall back to the old files structure
@@ -80,6 +96,39 @@ export const FileTree: React.FC<FileTreeProps> = ({
     extension: path.split('.').pop()
   }));
 
+  const sortEntries = (entries: FileSystemEntry[]): FileSystemEntry[] =>
+    [...entries]
+      .filter((entry) => showHiddenFiles || !entry.name.startsWith('.'))
+      .sort((a, b) => {
+        if (a.type !== b.type) return a.type === 'directory' ? -1 : 1;
+        return a.name.localeCompare(b.name);
+      })
+      .map((entry) => ({
+        ...entry,
+        children: entry.children ? sortEntries(entry.children) : undefined
+      }));
+
+  const filterEntries = (entries: FileSystemEntry[], query: string): FileSystemEntry[] => {
+    if (!query.trim()) return entries;
+    const normalized = query.toLowerCase();
+
+    return entries.reduce<FileSystemEntry[]>((acc, entry) => {
+      const matchesSelf = entry.name.toLowerCase().includes(normalized) || entry.path.toLowerCase().includes(normalized);
+      const filteredChildren = entry.children ? filterEntries(entry.children, normalized) : [];
+
+      if (matchesSelf || filteredChildren.length > 0) {
+        acc.push({ ...entry, children: filteredChildren.length > 0 ? filteredChildren : entry.children });
+      }
+      return acc;
+    }, []);
+  };
+
+  const sortedFileTree = sortEntries(fileTree);
+  const visibleFileTree = filterEntries(sortedFileTree, searchQuery);
+
+  const totalFiles = flattenPaths(sortedFileTree).length - flattenDirectories(sortedFileTree).length;
+  const totalDirs = flattenDirectories(sortedFileTree).length;
+
   const toggleDirectory = (path: string) => {
     const newExpanded = new Set(expandedDirs);
     if (newExpanded.has(path)) {
@@ -89,6 +138,13 @@ export const FileTree: React.FC<FileTreeProps> = ({
     }
     setExpandedDirs(newExpanded);
   };
+
+  const expandAll = () => {
+    const allDirs = flattenDirectories(sortedFileTree);
+    setExpandedDirs(new Set(allDirs));
+  };
+
+  const collapseAll = () => setExpandedDirs(new Set());
 
   const handleContextMenu = (e: React.MouseEvent, path: string, type: 'file' | 'directory') => {
     e.preventDefault();
@@ -228,13 +284,36 @@ export const FileTree: React.FC<FileTreeProps> = ({
         </div>
 
         <div className="flex-1 overflow-y-auto py-2 custom-scrollbar">
-          {fileTree.length === 0 ? (
+          <div className="px-2 pb-2 space-y-2">
+            <input
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search files..."
+              className="w-full bg-[#111] border border-white/10 px-2 py-1 rounded text-[11px] text-slate-300 placeholder:text-slate-600 focus:outline-none focus:border-green-500/40"
+            />
+            <div className="flex items-center justify-between text-[9px] text-slate-500">
+              <span>{totalDirs} dirs · {totalFiles} files</span>
+              <button
+                onClick={() => setShowHiddenFiles((prev) => !prev)}
+                className={`px-1.5 py-0.5 rounded border ${showHiddenFiles ? 'border-green-500/30 text-green-400' : 'border-white/10 text-slate-500'}`}
+                title="Toggle hidden files"
+              >
+                .* 
+              </button>
+            </div>
+            <div className="flex gap-1">
+              <button onClick={expandAll} className="flex-1 text-[9px] py-1 rounded bg-white/5 text-slate-400 hover:text-white">Expand</button>
+              <button onClick={collapseAll} className="flex-1 text-[9px] py-1 rounded bg-white/5 text-slate-400 hover:text-white">Collapse</button>
+            </div>
+          </div>
+
+          {visibleFileTree.length === 0 ? (
             <div className="px-4 py-8 text-center">
-              <p className="text-[8px] text-slate-700 font-black uppercase">No Files</p>
-              <p className="text-[7px] text-slate-600 mt-1">Select a workspace to get started</p>
+              <p className="text-[8px] text-slate-700 font-black uppercase">{searchQuery ? 'No Matches' : 'No Files'}</p>
+              <p className="text-[7px] text-slate-600 mt-1">{searchQuery ? 'Try another search term' : 'Select a workspace to get started'}</p>
             </div>
           ) : (
-            renderFileTree(fileTree)
+            renderFileTree(visibleFileTree)
           )}
         </div>
       </div>

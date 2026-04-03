@@ -29,6 +29,7 @@ const App: React.FC = () => {
   const [workspaceFiles, setWorkspaceFiles] = useState<any[]>([]);
   const [showTerminal, setShowTerminal] = useState(false);
   const [actionLogs, setActionLogs] = useState<any[]>([]);
+  const [currentTime, setCurrentTime] = useState(new Date());
 
   // Load workspace from localStorage on mount
   useEffect(() => {
@@ -43,7 +44,7 @@ const App: React.FC = () => {
   useEffect(() => {
     if (!currentWorkspace) {
       // Try to suggest a reasonable default path
-      const user = process.env?.USER || 'user';
+      const user = 'user';
       const possiblePaths = [
         `/home/${user}/projects`,
         `/home/${user}/Desktop/${localStorage.getItem('lastProject') || 'my-app'}`,
@@ -54,6 +55,11 @@ const App: React.FC = () => {
       console.log('Suggested workspace paths:', possiblePaths);
     }
   }, [currentWorkspace]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setCurrentTime(new Date()), 1000 * 30);
+    return () => clearInterval(timer);
+  }, []);
 
   const loadWorkspaceFiles = async (workspacePath: string) => {
     try {
@@ -168,6 +174,9 @@ const App: React.FC = () => {
               📁 {currentWorkspace.split('/').pop()}
             </div>
           )}
+          <div className="text-[10px] text-slate-600 font-mono hidden md:block">
+            {currentTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
@@ -220,6 +229,20 @@ const App: React.FC = () => {
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
             </svg>
           </button>
+
+          {currentWorkspace && (
+            <button
+              onClick={() => {
+                setCurrentWorkspace(null);
+                setWorkspaceFiles([]);
+                localStorage.removeItem('currentWorkspace');
+              }}
+              className="text-[10px] px-2 py-1 rounded border border-white/10 text-slate-500 hover:text-white hover:border-white/30"
+              title="Switch workspace"
+            >
+              Switch
+            </button>
+          )}
         </div>
       </div>
 

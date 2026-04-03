@@ -14,10 +14,12 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({
   const [isLoading, setIsLoading] = useState(false);
   const [manualPath, setManualPath] = useState('');
   const [pathSuggestions, setPathSuggestions] = useState<string[]>([]);
+  const [recentWorkspaces, setRecentWorkspaces] = useState<string[]>([]);
+  const [validationMessage, setValidationMessage] = useState<string | null>(null);
 
   useEffect(() => {
     // Generate common Ubuntu/Linux path suggestions
-    const user = process.env?.USER || 'user';
+    const user = 'user';
     setPathSuggestions([
       `/home/${user}`,
       `/home/${user}/projects`,
@@ -28,11 +30,20 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({
       `/var/www`,
       `/opt`
     ]);
+
+    try {
+      const stored = JSON.parse(localStorage.getItem('recentWorkspaces') || '[]');
+      if (Array.isArray(stored)) {
+        setRecentWorkspaces(stored.slice(0, 5));
+      }
+    } catch (error) {
+      console.warn('Failed to load recent workspaces', error);
+    }
   }, []);
 
   const loadWorkspace = async (workspacePath: string) => {
     if (!workspacePath.trim()) {
-      alert('Please enter a valid path');
+      setValidationMessage('Please enter a valid path.');
       return;
     }
 
@@ -52,6 +63,11 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({
       // In a real implementation, this would call the backend API
       // For demo, we'll simulate setting a workspace
       onWorkspaceSelected(cleanPath);
+      setValidationMessage(null);
+
+      const updatedRecent = [cleanPath, ...recentWorkspaces.filter((p) => p !== cleanPath)].slice(0, 5);
+      setRecentWorkspaces(updatedRecent);
+      localStorage.setItem('recentWorkspaces', JSON.stringify(updatedRecent));
 
       // Load initial files (this would come from the backend)
       const mockFiles = [
@@ -70,7 +86,8 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({
 
     } catch (error) {
       console.error('Failed to load workspace:', error);
-      alert(`Failed to load workspace: ${error.message}`);
+      const message = error instanceof Error ? error.message : 'Unknown error';
+      setValidationMessage(`Failed to load workspace: ${message}`);
     } finally {
       setIsLoading(false);
     }
@@ -86,8 +103,8 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({
   };
 
   const detectUserHome = () => {
-    // Try to get the current user from environment or use a fallback
-    const user = process.env?.USER || 'user';
+    // Use a stable fallback user path for Linux environments
+    const user = 'user';
     const homePath = `/home/${user}`;
     setManualPath(homePath);
   };
@@ -137,6 +154,11 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({
                 disabled={isLoading}
               />
             </div>
+            {validationMessage && (
+              <div className="text-xs text-red-300 bg-red-500/10 border border-red-500/20 rounded px-2 py-1">
+                {validationMessage}
+              </div>
+            )}
 
             <div className="flex gap-2">
               <button
@@ -173,6 +195,24 @@ export const WorkspaceSelector: React.FC<WorkspaceSelectorProps> = ({
               ))}
             </div>
           </div>
+
+          {recentWorkspaces.length > 0 && (
+            <div className="space-y-2">
+              <div className="text-sm text-slate-400">Recent workspaces:</div>
+              <div className="grid grid-cols-1 gap-1">
+                {recentWorkspaces.map((path, index) => (
+                  <button
+                    key={`${path}-${index}`}
+                    onClick={() => selectSuggestion(path)}
+                    className="text-left px-2 py-1 bg-green-500/5 hover:bg-green-500/10 rounded text-xs text-green-300 transition-colors font-mono truncate"
+                    title={path}
+                  >
+                    {path}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Ubuntu-specific info */}
           <div className="text-xs text-slate-500 bg-slate-500/10 p-3 rounded">
