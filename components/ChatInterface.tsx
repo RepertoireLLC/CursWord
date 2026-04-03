@@ -1,7 +1,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import { useStore } from '../store';
-import { ChatMode } from '../types';
+import { ChatMode, ChatMessage } from '../types';
 import { getActiveProvider, getAvailableProviders, getAvailableModels } from '../services/multiProviderService';
 import { SettingsPanel } from './SettingsPanel';
 
@@ -11,6 +11,25 @@ export const ChatInterface: React.FC = () => {
   const [input, setInput] = useState('');
   const [activeMode, setActiveMode] = useState<ChatMode>('agent');
   const messagesEndRef = useRef<HTMLDivElement>(null);
+
+  const promptStarters: Record<ChatMode, string[]> = {
+    ask: [
+      'Explain this project architecture in plain terms.',
+      'What files are most important for onboarding?'
+    ],
+    plan: [
+      'Plan a scalable authentication system for this workspace.',
+      'Create a migration plan to TypeScript.'
+    ],
+    agent: [
+      'Build a polished landing page with responsive sections.',
+      'Refactor duplicated logic and improve performance.'
+    ],
+    debug: [
+      'Find likely causes of runtime errors in this app.',
+      'Audit the code for state-management edge cases.'
+    ]
+  };
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -141,6 +160,10 @@ export const ChatInterface: React.FC = () => {
             </button>
           ))}
         </div>
+        <div className="mt-2 flex items-center justify-between text-[9px] text-slate-600">
+          <span>Press Enter to send · Shift+Enter for newline.</span>
+          <button onClick={clearChat} className="hover:text-slate-300 transition-colors">Clear</button>
+        </div>
       </div>
 
       {/* STREAM */}
@@ -190,6 +213,17 @@ export const ChatInterface: React.FC = () => {
 
       {/* INPUT */}
       <div className="p-4 bg-[#0c0c0c] border-t border-white/5">
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {promptStarters[activeMode].map((starter) => (
+            <button
+              key={starter}
+              onClick={() => setInput(starter)}
+              className="text-[9px] px-2 py-1 rounded bg-white/5 text-slate-400 hover:text-white hover:bg-white/10 transition-colors"
+            >
+              {starter}
+            </button>
+          ))}
+        </div>
         <div className="relative group">
           <textarea
             value={input}
@@ -216,6 +250,7 @@ export const ChatInterface: React.FC = () => {
             <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M14 5l7 7m0 0l-7 7m7-7H3" strokeWidth={3} /></svg>
           </button>
         </div>
+        <div className="mt-1 text-[9px] text-slate-600 text-right">{input.length} chars</div>
       </div>
 
       <SettingsPanel isOpen={showSettings} onClose={() => setShowSettings(false)} />
